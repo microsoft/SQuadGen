@@ -423,7 +423,9 @@ def convert_pth_to_safetensors(pth_path, out_path=None, remove_pth=False):
     dict if there is no `model` key), and writes a flat tensor dict as
     .safetensors. `epoch` (if present) is preserved in the safetensors metadata
     header. Non-tensor entries (optimizer/scaler/args) are dropped since
-    safetensors can only hold tensors.
+    safetensors can only hold tensors. Loading uses PyTorch's restricted
+    weights-only unpickler; checkpoints containing custom Python objects are
+    rejected rather than retried with unrestricted unpickling.
 
     Args:
         pth_path: path to the source .pth file.
@@ -441,11 +443,15 @@ def convert_pth_to_safetensors(pth_path, out_path=None, remove_pth=False):
         out_path = os.path.splitext(pth_path)[0] + ".safetensors"
     out_path = str(out_path)
 
-    ckpt = torch.load(pth_path, map_location="cpu", weights_only=False)
+    ckpt = torch.load(pth_path, map_location="cpu", weights_only=True)
     state_dict = ckpt["model"] if isinstance(ckpt, dict) and "model" in ckpt else ckpt
 
     # safetensors requires contiguous tensors and rejects shared storage.
-    tensors = {k: v.contiguous().clone() for k, v in state_dict.items()}
+    tensors = {
+        k: v.contiguous().clone()
+        for k, v in state_dict.items()
+        if isinstance(v, torch.Tensor)
+    }
 
     metadata = {"format": "pt"}
     if isinstance(ckpt, dict) and "epoch" in ckpt:

@@ -305,7 +305,7 @@ def load_model_chunk(fn, map_location='cpu'):
         except FileNotFoundError:
             break
     buffer.seek(0)
-    return torch.load(buffer, map_location=map_location, weights_only=False)
+    return torch.load(buffer, map_location=map_location, weights_only=True)
 
 def save_model_chunk(data, fn, chunk_size=512*1024*1024):
     if is_main_process():
@@ -348,7 +348,7 @@ def save_model(args, epoch, model, model_without_ddp, optimizer, loss_scaler, ot
                 'optimizer': optimizer.state_dict(),
                 'epoch': epoch,
                 'scaler': loss_scaler.state_dict(),
-                'args': args,
+                'args': vars(args).copy(),
                 **others,
             }
 
@@ -366,7 +366,7 @@ def load_model_from_file(fn):
         checkpoint = {"model": load_file(fn, device='cpu')}
     elif os.path.isfile(fn):
         print(f"Load checkpoint from {fn}")
-        checkpoint = torch.load(fn, map_location='cpu')
+        checkpoint = torch.load(fn, map_location='cpu', weights_only=True)
     else:
         print(f"Load checkpoint from {fn}, chunk mode")
         checkpoint = load_model_chunk(fn, map_location='cpu')
@@ -376,11 +376,11 @@ def load_model(args, model_without_ddp, optimizer=None, loss_scaler=None):
     if args.resume:
         if args.resume.startswith('https'):
             checkpoint = torch.hub.load_state_dict_from_url(
-                args.resume, map_location='cpu', check_hash=True)
+                args.resume, map_location='cpu', check_hash=True, weights_only=True)
         else:
             if os.path.isfile(args.resume):
                 print(f"Load checkpoint from {args.resume}")
-                checkpoint = torch.load(args.resume, map_location='cpu')
+                checkpoint = torch.load(args.resume, map_location='cpu', weights_only=True)
             else:
                 print(f"Load checkpoint from {args.resume}, chunk mode")
                 checkpoint = load_model_chunk(args.resume, map_location='cpu')
